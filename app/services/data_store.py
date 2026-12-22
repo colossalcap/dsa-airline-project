@@ -88,7 +88,7 @@ def load_flight_data():
             try:
                 lat = float(airport.get("latitude", 0.0))
                 lng = float(airport.get("longitude", 0.0))
-            except:
+            except (TypeError, ValueError):
                 lat, lng = 0.0, 0.0
             coords_dict[iata] = (lat, lng)
 

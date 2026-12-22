@@ -20,7 +20,7 @@ def get_shortest_route():
     print("=" * 60)
 
     if start not in airport_names or end not in airport_names:
-        return jsonify({"code": 0, "msg": "Airport IATA not exists!"})
+        return jsonify({"code": 0, "msg": "Airport IATA not found!"})
     if start == end:
         return jsonify({"code": 0, "msg": "Departure and arrival cannot be the same!"})
 
@@ -73,7 +73,7 @@ def get_alternative_routes():
     try:
         max_conn = int(max_conn)
         max_conn = max(1, min(max_conn, 5))
-    except ValueError:
+    except (TypeError, ValueError):
         max_conn = 3
 
     if start not in airport_names or end not in airport_names:
@@ -102,7 +102,7 @@ def get_reachability():
     try:
         max_stops = int(max_stops)
         max_stops = max(1, min(max_stops, 4))
-    except ValueError:
+    except (TypeError, ValueError):
         max_stops = 2
 
     if start not in airport_names:

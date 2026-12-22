@@ -49,7 +49,6 @@ dsa-airline-project/
 │   └── setup_run.py                  # Dependency checker & launcher
 ├── data/
 │   └── airline_routes.json       # Airport and route dataset
-├── utils/                        # Utility scripts (Python)
 └── venv/                         # Virtual environment (not committed)
 ```
 
@@ -154,8 +153,8 @@ You should see output similar to:
 
 ```
 Loaded 3425 airports with cleaned formatting.
- * Serving Flask app 'main'
- * Debug mode: on
+ * Serving Flask app 'app'
+ * Debug mode: off
  * Running on http://127.0.0.1:5000
 ```
 
@@ -206,7 +205,7 @@ Press `Ctrl + C` in the terminal to stop the Flask server.
 
 **Cause:** You're installing packages globally without admin/root privileges.
 
-**Fix:** Make sure you've activated the virtual environment first. Your prompt should show `(venv)`. If you skipped creating the venv, go back to [Installation Step 2](#2-create-a-virtual-environment).
+**Fix:** Make sure you've activated the virtual environment first. Your prompt should show `(venv)`. If you skipped creating the venv, go back to [Installation Step 1](#1-create-a-virtual-environment).
 
 ---
 
@@ -272,5 +271,5 @@ Then try activating the venv again.
   - macOS/Linux: `lsof -i :5000` then `kill <pid>`.
 - **Option B:** Change the port in `RunApp.py`:
   ```python
-  app.run(debug=True, port=5001)  # use a different port
+  app.run(port=5001)  # use a different port
   ```
