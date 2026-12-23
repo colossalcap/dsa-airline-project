@@ -22,7 +22,7 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from app.services.data_store import load_flight_data, flight_graph
-from app.services.dijkstra import find_optimal_route, MinHeap
+from app.services.dijkstra import find_optimal_route
 
 # ===================== ALGORITHM IMPLEMENTATIONS ===========================
 
@@ -201,7 +201,6 @@ def main():
     # Store times per algorithm for summary
     algo_names = [name for name, _, _ in algorithms]
     algo_times = {name: [] for name in algo_names}
-    reference_paths = {}  # keyed by route label
 
     for route_idx, (start, end, label) in enumerate(TEST_ROUTES):
         print(f"\n  >> Testing route {route_idx + 1}/{len(TEST_ROUTES)}: {label}...", flush=True)

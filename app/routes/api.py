@@ -1,5 +1,5 @@
 from flask import Blueprint, request, jsonify
-from app.services.data_store import flight_graph, airport_names, coords_dict
+from app.services.data_store import airport_names, coords_dict
 from app.services.sorting import quick_sort
 from app.services.dijkstra import find_optimal_route
 from app.services.yen import find_alternative_routes_yens

@@ -61,7 +61,7 @@ import random
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, PROJECT_ROOT)
 
-from app.services.data_store import load_flight_data, flight_graph, airport_names
+from app.services.data_store import load_flight_data, flight_graph
 from app.services.bfs import BlockQueue
 
 
@@ -323,8 +323,8 @@ def _generate_charts(section_a_results, section_b_results, section_c_results, ou
         x = list(range(len(labels)))
 
         fig, ax = plt.subplots(figsize=(max(12, len(labels) * 1.8), 6))
-        bars1 = ax.bar([i - bar_width/2 for i in x], array_times, bar_width,
-                       label="Array Queue (list.pop(0))", color=CLR_ARRAY, edgecolor="white")
+        ax.bar([i - bar_width/2 for i in x], array_times, bar_width,
+                label="Array Queue (list.pop(0))", color=CLR_ARRAY, edgecolor="white")
         bars2 = ax.bar([i + bar_width/2 for i in x], block_times, bar_width,
                        label="BlockQueue (Unrolled Linked List)", color=CLR_BLOCK, edgecolor="white")
 
