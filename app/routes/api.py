@@ -9,11 +9,23 @@ from app.services.multi_city import plan_multi_city_route
 api_bp = Blueprint('api', __name__)
 
 
+def _json_body():
+    """Returns the request's JSON body, or an empty dict if it is not a JSON object."""
+    data = request.get_json()
+    return data if isinstance(data, dict) else {}
+
+
+def _iata_field(data, key):
+    """Returns data[key] upper-cased, or '' if it is missing or not a string."""
+    value = data.get(key)
+    return value.upper() if isinstance(value, str) else ''
+
+
 @api_bp.route('/api/get_shortest_route', methods=['POST'])
 def get_shortest_route():
-    data = request.get_json() or {}
-    start = (data.get('start') or '').upper()
-    end = (data.get('end') or '').upper()
+    data = _json_body()
+    start = _iata_field(data, 'start')
+    end = _iata_field(data, 'end')
 
     print("\n" + "=" * 60)
     print(f"[API] /api/get_shortest_route -- {start} -> {end}")
@@ -65,9 +77,9 @@ def get_airport_options():
 
 @api_bp.route('/api/alternative_routes', methods=['POST'])
 def get_alternative_routes():
-    data = request.get_json() or {}
-    start = (data.get('start') or '').upper()
-    end = (data.get('end') or '').upper()
+    data = _json_body()
+    start = _iata_field(data, 'start')
+    end = _iata_field(data, 'end')
     max_conn = data.get('max_connections', 3)
 
     try:
@@ -95,8 +107,8 @@ def get_alternative_routes():
 
 @api_bp.route('/api/reachability', methods=['POST'])
 def get_reachability():
-    data = request.get_json() or {}
-    start = (data.get('start') or '').upper()
+    data = _json_body()
+    start = _iata_field(data, 'start')
     max_stops = data.get('max_stops', 2)
 
     try:
@@ -130,14 +142,16 @@ def get_reachability():
 
 @api_bp.route('/api/multi_city', methods=['POST'])
 def get_multi_city_route():
-    data = request.get_json() or {}
-    itinerary_raw = data.get('itinerary', [])
+    data = _json_body()
+    itinerary_raw = data.get('itinerary')
+    if not isinstance(itinerary_raw, list):
+        itinerary_raw = []
 
     if len(itinerary_raw) < 2:
         return jsonify({"code": 0, "msg": "Need at least 2 destinations to plan a route."})
 
     for ap in itinerary_raw:
-        if ap not in airport_names:
+        if not isinstance(ap, str) or ap not in airport_names:
             return jsonify({"code": 0, "msg": f"Airport IATA '{ap}' not found in graph!"})
 
     path, tot_time, tot_dist, tot_price = plan_multi_city_route(itinerary_raw, criteria='price')
