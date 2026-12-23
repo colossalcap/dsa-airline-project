@@ -324,7 +324,7 @@ def _generate_charts(section_a_results, section_b_results, section_c_results, ou
 
         fig, ax = plt.subplots(figsize=(max(12, len(labels) * 1.8), 6))
         ax.bar([i - bar_width/2 for i in x], array_times, bar_width,
-                label="Array Queue (list.pop(0))", color=CLR_ARRAY, edgecolor="white")
+               label="Array Queue (list.pop(0))", color=CLR_ARRAY, edgecolor="white")
         bars2 = ax.bar([i + bar_width/2 for i in x], block_times, bar_width,
                        label="BlockQueue (Unrolled Linked List)", color=CLR_BLOCK, edgecolor="white")
 
