@@ -8,7 +8,7 @@
 import { state } from './state.js';
 
 // --- Foundation imports ---
-import { initMap, recenterMap, setMapSelection, clearMap } from './map.js';
+import { initMap, recenterMap, setMapSelection } from './map.js';
 import {
     setupDarkMode, switchPanel, clearAllInputs, hideError,
     collapsePanel, floatCardControl, setupInputListeners
