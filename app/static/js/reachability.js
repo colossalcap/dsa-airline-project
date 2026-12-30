@@ -4,7 +4,7 @@
 
 import { state, BFS_COLORS } from './state.js';
 import { showLoading, hideLoading, extractIATA, extractAirportName } from './utils.js';
-import { clearMap } from './map.js';
+import { clearMap, fitToVisibleMap } from './map.js';
 
 // ===== Error helpers =====
 export function showBfsError(msg) {
@@ -106,7 +106,9 @@ function renderBfsLevels(reachable) {
 
         const header = document.createElement('div');
         header.className = `title`;
-        header.innerHTML = `${levelLabels[level]} flights from <span>${airport}</span>`;
+        const airportLabel = document.createElement('span');
+        airportLabel.textContent = airport;
+        header.append(`${levelLabels[level]} flights from `, airportLabel);
         group.appendChild(header);
 
         const headerClone = header.cloneNode(true);
@@ -122,7 +124,7 @@ function renderBfsLevels(reachable) {
             chip.textContent = ap.iata;
             chip.title = `${ap.name} (Click to route)`;
             chip.onclick = () => {
-                handleBfsChipClick(ap.iata, ap.name);
+                handleBfsChipClick(ap.name);
             };
             list.appendChild(chip);
         });
@@ -158,7 +160,7 @@ function renderBfsLevels(reachable) {
     }
 }
 
-function handleBfsChipClick(endIata, endName) {
+function handleBfsChipClick(endName) {
     const startRaw = document.getElementById('bfsStart').value;
     if (!startRaw) return;
 
@@ -171,9 +173,8 @@ function handleBfsChipClick(endIata, endName) {
 
     window.switchPanel('optimal');
 
-    const formattedEnd = `(${endIata}) - ${endName}`;
     document.getElementById('startAirport').value = startRaw;
-    document.getElementById('endAirport').value = formattedEnd;
+    document.getElementById('endAirport').value = endName;
 
     window.queryShortestRoute();
 }
@@ -212,7 +213,7 @@ function renderBfsMap(data) {
     }
 
     if (allLatLngs.length > 1) {
-        state.map.fitBounds(allLatLngs, { padding: [40, 40] });
+        fitToVisibleMap(allLatLngs, 40);
     } else {
         state.map.flyTo([startCoords[0], startCoords[1]], 5);
     }

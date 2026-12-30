@@ -14,6 +14,22 @@ export function initMap() {
     state.map.on('click', handleMapClick);
 }
 
+// Zooms to fit all the points in the part of the map that the open panel does not cover
+export function fitToVisibleMap(latLngs, padding) {
+    const mapRect = state.map.getContainer().getBoundingClientRect();
+    const panel = document.getElementById(`panel-${state.activePanel}`);
+    const panelRect = panel && !panel.classList.contains('collapse') ? panel.getBoundingClientRect() : null;
+
+    // On a narrow screen the panel covers most of the map, so there is no free side to use
+    const hasFreeSide = panelRect && panelRect.width > 0 && panelRect.left - mapRect.left > mapRect.width / 2;
+    const covered = hasFreeSide ? mapRect.right - panelRect.left : 0;
+
+    state.map.fitBounds(latLngs, {
+        paddingTopLeft: [padding, padding],
+        paddingBottomRight: [padding + covered, padding]
+    });
+}
+
 export function clearMap() {
     state.markers.forEach(fadeOutAndRemove);
     state.markers = [];
@@ -67,7 +83,7 @@ export function recenterMap() {
         });
 
         if (routeLatLngs.length > 0) {
-            state.map.fitBounds(routeLatLngs, { padding: [50, 50], duration: 1.5 });
+            fitToVisibleMap(routeLatLngs, 50);
             return;
         }
     }
@@ -76,7 +92,7 @@ export function recenterMap() {
     if (state.multiCityMarkers.length > 0) {
         const mcLatLngs = state.multiCityMarkers.map(m => m.getLatLng());
         if (mcLatLngs.length > 1) {
-            state.map.fitBounds(mcLatLngs, { padding: [60, 60], duration: 1.5 });
+            fitToVisibleMap(mcLatLngs, 60);
         } else {
             state.map.flyTo(mcLatLngs[0], 5, { duration: 1.5 });
         }
@@ -89,7 +105,7 @@ export function recenterMap() {
     if (state.tempEndMarker) targets.push(state.tempEndMarker.getLatLng());
 
     if (targets.length > 1) {
-        state.map.fitBounds(targets, { padding: [80, 80], duration: 1.5 });
+        fitToVisibleMap(targets, 80);
     } else if (targets.length === 1) {
         state.map.flyTo(targets[0], 5, { duration: 1.5 });
     } else {
@@ -348,5 +364,5 @@ export function renderMap(data) {
     });
 
     state.routeLine = L.layerGroup(pathLayers).addTo(state.map);
-    state.map.fitBounds(allLatLngs, { padding: [50, 50] });
+    fitToVisibleMap(allLatLngs, 50);
 }

@@ -4,7 +4,7 @@
 
 import { state } from './state.js';
 import { fadeOutAndRemove, showLoading, hideLoading, extractIATA } from './utils.js';
-import { clearMap, renderMap } from './map.js';
+import { clearMap, fitToVisibleMap, renderMap } from './map.js';
 
 // ===== Error helpers =====
 export function showMultiCityError(msg) {
@@ -67,7 +67,7 @@ export function updateMultiCityMarkers() {
     });
 
     if (allCoords.length > 1) {
-        state.map.fitBounds(allCoords, { padding: [60, 60] });
+        fitToVisibleMap(allCoords, 60);
     } else if (allCoords.length === 1) {
         state.map.flyTo(allCoords[0], 5, { duration: 1.5 });
     }
@@ -133,6 +133,11 @@ export async function queryMultiCity() {
         const data = await res.json();
 
         hideLoading('multicity');
+
+        if (data.code === 0) {
+            showMultiCityError(data.msg);
+            return;
+        }
 
         // 1. SAVE the route data globally so our button can use it!
         state.currentMultiCityRoute = data.route;

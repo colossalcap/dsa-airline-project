@@ -60,7 +60,7 @@ export async function queryAlternativeRoutes() {
         state.altRoutesData = data.routes;
         document.getElementById('altResultArea').style.display = 'block';
         document.getElementById('altSummary').innerHTML =
-            `🔍 Found <strong>${data.count}</strong> alternative route${data.count > 1 ? 's' : ''} (max ${maxConn} flights)`;
+            `🔍 Found <strong>${data.count}</strong> alternative route${data.count > 1 ? 's' : ''} (${maxConn === '0' ? 'direct only' : `max ${maxConn} stop${maxConn === '1' ? '' : 's'}`})`;
 
         document.querySelector(".tab-btn.cheapest").click();
 
