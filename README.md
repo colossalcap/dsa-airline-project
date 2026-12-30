@@ -1,275 +1,121 @@
-# ✈️ DSA Airline Flight Path Finder
+# Flight Path Finder
 
-A Flask-based web application that finds optimal flight routes between airports using classic Data Structures & Algorithms — including **Dijkstra's Algorithm**, **Yen's K-Shortest Paths**, **BFS Reachability**, and **QuickSort**.
+[![Tests](https://github.com/colossalcap/dsa-airline-project/actions/workflows/tests.yml/badge.svg)](https://github.com/colossalcap/dsa-airline-project/actions/workflows/tests.yml)
 
----
+A web app that finds flight routes between 3,769 airports over 55,627 connections and draws them on an interactive map. It was built as a team project on data structures and algorithms, so the heap, the queue, the sort and every search are written from scratch in Python.
 
-## 📁 Project Structure
+![The cheapest route from Brisbane to Shymkent, drawn on the map](docs/optimal-route.png)
 
-```
-dsa-airline-project/
-├── RunApp.py                     # Entry point (calls the app factory)
-├── requirements.txt
-├── README.md
-├── .gitignore
-├── app/                          # Flask application package
-│   ├── __init__.py               # App factory: create_app()
-│   ├── routes/                   # Route handlers
-│   │   ├── __init__.py           # Blueprint registration
-│   │   ├── main.py               # Home page route (/)
-│   │   └── api.py                # All /api/* endpoints
-│   ├── services/                 # Core DSA logic
-│   │   ├── __init__.py
-│   │   ├── data_store.py         # Data loading & graph storage
-│   │   ├── sorting.py            # QuickSort
-│   │   ├── dijkstra.py           # Dijkstra's Algorithm
-│   │   ├── yen.py                # Yen's K-Shortest Paths
-│   │   ├── bfs.py                # BFS Reachability
-│   │   └── multi_city.py         # Multi-city route planning
-│   ├── templates/
-│   │   └── home.html             # Frontend HTML page
-│   └── static/
-│       ├── style.css             # Frontend styles
-│       ├── map/                  # Leaflet map assets
-│       └── js/                   # Modular frontend JavaScript (ES modules)
-│           ├── main.js           # Entry point: imports, window bindings, init
-│           ├── state.js          # Centralized shared mutable state
-│           ├── utils.js          # Pure utilities (animation, math, IATA parsing)
-│           ├── map.js            # Leaflet map initialization & rendering
-│           ├── ui.js             # Dark mode, panel switching, collapse/float
-│           ├── optimalRoute.js   # Panel 1: Dijkstra optimal route search
-│           ├── altRoutes.js      # Panel 2: Yen's alternative routes
-│           ├── reachability.js   # Panel 3: BFS reachability map
-│           ├── multiCity.js      # Panel 4: Multi-city route planner
-│           └── routeDetails.js   # Panel 5: Detailed route timeline view
-|
-├── scripts/
-│   ├── BFS_benchmarking/             # BFS algorithm performance tests
-│   ├── Dijkstra_benchmarking/        # Dijkstra algorithm performance tests
-│   └── setup_run.py                  # Dependency checker & launcher
-├── data/
-│   └── airline_routes.json       # Airport and route dataset
-└── venv/                         # Virtual environment (not committed)
-```
+## Features
 
----
+| Panel | What it does | How it works |
+|---|---|---|
+| **Optimal Route** | Finds the cheapest, fastest and shortest routes, and the one with the fewest stops | Dijkstra's algorithm with a binary min-heap |
+| **Alternative Routes** | Lists up to 10 routes, cheapest first, within a limit on stops | Yen's K-shortest paths algorithm |
+| **Where Can I Go?** | Shows every airport within 1 to 4 flights of a starting point | Breadth-first search with an unrolled linked list as the queue |
+| **Multi-City** | Plans one trip through up to 8 stops, in order | Dijkstra's algorithm on each leg |
 
-## 🛠️ Prerequisites
+You can also pick airports by clicking the map, open a timeline of any route, and switch to dark mode.
 
-Before setting up the project, make sure you have the following installed:
+## Getting started
 
-| Requirement    | Minimum Version | How to Check             | Download Link                          |
-|----------------|-----------------|--------------------------|----------------------------------------|
-| **Python**     | 3.10+           | `python --version`       | https://www.python.org/downloads/      |
-| **pip**        | 22.0+           | `pip --version`          | Comes bundled with Python              |
-| **Git**        | Any             | `git --version`          | https://git-scm.com/downloads          |
+You need [Python](https://www.python.org/downloads/) 3.10 or newer.
 
-> **Windows users:** During Python installation, make sure to check **"Add Python to PATH"**. If you skip this, the `python` and `pip` commands won't work in your terminal.
-
----
-
-## 🚀 Installation (Step-by-Step)
-
-
-### 1. Create a Virtual Environment
-
-A virtual environment keeps this project's dependencies isolated from your system Python.
-
-**Windows (Command Prompt):**
-```cmd
-python -m venv venv
-venv\Scripts\activate
-```
-
-**Windows (PowerShell):**
-```powershell
-python -m venv venv
-venv\Scripts\Activate.ps1
-```
-
-> **PowerShell Execution Policy Error?** If you see an error like *"cannot be loaded because running scripts is disabled"*, run this command first and then try again:
-> ```powershell
-> Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-> ```
-
-**macOS / Linux:**
 ```bash
-python3 -m venv venv
-source venv/bin/activate
+git clone https://github.com/colossalcap/dsa-airline-project.git
+cd dsa-airline-project
+python -m venv venv
 ```
 
-Once activated, your terminal prompt will show `(venv)` at the beginning, like this:
-```
-(venv) C:\Users\you\dsa-airline-project>
-```
+Activate the virtual environment with the command for your system:
 
-### 2. Install Dependencies
+| System | Command |
+|---|---|
+| Windows (PowerShell) | `venv\Scripts\Activate.ps1` |
+| Windows (Command Prompt) | `venv\Scripts\activate` |
+| macOS or Linux | `source venv/bin/activate` |
 
-With the virtual environment **activated**, install all required packages:
+Then install the dependencies and start the app:
 
 ```bash
 pip install -r requirements.txt
-```
-
-This installs Flask and all its dependencies. You should see output ending with `Successfully installed ...`.
-
-### 3. Verify the Data File Exists
-
-The application requires the flight data file at:
-```
-data/airline_routes.json
-```
-
-This file should already be included in the repository. If it's missing, the app will print `JSON file not found` on startup and no routes will work.
-
----
-
-## ▶️ Running the Application
-
-### 1. Activate the Virtual Environment (if not already active)
-
-**Windows (CMD):**
-```cmd
-venv\Scripts\activate
-```
-
-**Windows (PowerShell):**
-```powershell
-venv\Scripts\Activate.ps1
-```
-
-**macOS / Linux:**
-```bash
-source venv/bin/activate
-```
-
-### 2. Start the Flask Server
-
-```bash
 python RunApp.py
 ```
 
-You should see output similar to:
+Open <http://127.0.0.1:5000> in your browser. Press `Ctrl + C` in the terminal to stop the app. The map tiles and icons load from the internet, so you need to be online.
 
-```
-Loaded 3425 airports with cleaned formatting.
- * Serving Flask app 'app'
- * Debug mode: off
- * Running on http://127.0.0.1:5000
-```
+## How it works
 
-### 3. Open the Application
+At startup, the app reads `data/airline_routes.json` into a graph held in memory. Airports are the nodes, and each flight is an edge with a duration, a distance and a price.
 
-Open your web browser and navigate to:
+- **Distance** is the great-circle distance between the two airports.
+- **Price** is an estimate, because the dataset has no fares: $50 per flight, plus $0.12 per km and $0.05 per minute.
+- **Total time** is time in the air. It does not include waiting between flights.
 
-```
-http://127.0.0.1:5000
-```
-
-or equivalently:
-
-```
-http://localhost:5000
-```
-
-### 4. Stop the Server
-
-Press `Ctrl + C` in the terminal to stop the Flask server.
-
-
-## 📖 Algorithms Overview
-
-| Algorithm | Function | Purpose |
+| Algorithm | Code | Notes |
 |---|---|---|
-| **Quick Sort** | `quick_sort()` | Sorts airport options alphabetically using randomized Lomuto partition |
-| **Dijkstra's Algorithm** | `find_optimal_route()` | Finds the single optimal route by time, distance, price, or connections |
-| **Yen's K-Shortest Paths** | `find_alternative_routes_yens()` | Finds up to K alternative routes sorted by price |
-| **BFS** | `find_reachable_airports_bfs()` | Discovers all airports reachable within N stops |
-| **Multi-City Dijkstra** | `plan_multi_city_route()` | Chains Dijkstra calls to build a route through multiple cities |
+| Dijkstra | [`dijkstra.py`](app/services/dijkstra.py) | The same search handles all four criteria by changing the edge weight. |
+| Yen | [`yen.py`](app/services/yen.py) | Each search respects the limit on stops, and uses the cheapest price left to the destination to skip airports that lead away from it. |
+| BFS | [`bfs.py`](app/services/bfs.py) | The queue stores items in linked blocks of 64, so adding and removing are both O(1). |
+| Quick Sort | [`sorting.py`](app/services/sorting.py) | Sorts the airport list. A random pivot avoids the worst case on sorted input, and the call depth stays within O(log n). |
 
----
+![Airports within two flights of Brisbane](docs/reachability.png)
 
-## ❓ FAQ / Troubleshooting
+## Project structure
 
-### `python` command not found / not recognized
-
-**Cause:** Python is not added to your system PATH.
-
-**Fix:**
-- **Windows:** Reinstall Python from https://www.python.org/downloads/ and check the box **"Add Python to PATH"** on the first screen of the installer.
-- **macOS/Linux:** Try using `python3` instead of `python`. If that doesn't work, install Python via your package manager (e.g. `brew install python3` on macOS).
-
----
-
-### `pip install -r requirements.txt` fails with a permissions error
-
-**Cause:** You're installing packages globally without admin/root privileges.
-
-**Fix:** Make sure you've activated the virtual environment first. Your prompt should show `(venv)`. If you skipped creating the venv, go back to [Installation Step 1](#1-create-a-virtual-environment).
-
----
-
-### PowerShell says "running scripts is disabled on this system"
-
-**Cause:** PowerShell's execution policy blocks the `Activate.ps1` script.
-
-**Fix:** Run this once in PowerShell (as your regular user, no admin needed):
-```powershell
-Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 ```
-Then try activating the venv again.
+├── RunApp.py               Starts the app
+├── app/
+│   ├── routes/             Home page and JSON API
+│   ├── services/           Algorithms and data loading
+│   ├── static/             Styles, map library and JavaScript modules
+│   └── templates/          The page
+├── data/                   Airport and route dataset
+├── scripts/                Benchmarks and a one-step setup script
+└── tests/                  Automated tests
+```
 
----
+## API
 
-### `ModuleNotFoundError: No module named 'flask'`
+All responses are JSON. `code` is `1` when the request worked, and `0` when it did not, with the reason in `msg`.
 
-**Cause:** Either the virtual environment is not activated, or Flask was not installed.
+| Endpoint | Method | Request body |
+|---|---|---|
+| `/api/airport_options` | GET | None |
+| `/api/get_shortest_route` | POST | `{"start": "SIN", "end": "JFK"}` |
+| `/api/alternative_routes` | POST | `{"start": "SIN", "end": "JFK", "max_connections": 2}` |
+| `/api/reachability` | POST | `{"start": "SIN", "max_stops": 2}` |
+| `/api/multi_city` | POST | `{"itinerary": ["SIN", "NRT", "LAX"]}` |
 
-**Fix:**
-1. Activate the venv (see [Running Step 1](#1-activate-the-virtual-environment-if-not-already-active)).
-2. Re-run `pip install -r requirements.txt`.
-3. Confirm Flask is installed: `pip list | findstr Flask` (Windows) or `pip list | grep Flask` (macOS/Linux).
+`max_connections` is the number of stops between the two airports (0 to 5). `max_stops` is the number of flights (1 to 4).
 
----
+## Tests
 
-### The app starts but shows "JSON file not found"
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
 
-**Cause:** The data file `data/airline_routes.json` is missing or the working directory is wrong.
+The tests compare each algorithm with a simpler, slower way of getting the same answer, such as listing every possible route on small random graphs. They also run the API on the real dataset.
 
-**Fix:**
-1. Check that the file exists: `dir data\` (Windows) or `ls data/` (macOS/Linux). You should see `airline_routes.json`.
-2. Make sure you're running `python RunApp.py` from inside the `dsa-airline-project/` directory, **not** from a parent or child folder.
+## Benchmarks
 
----
+```bash
+python scripts/Dijkstra_benchmarking/benchmark_pathfinding.py
+python scripts/BFS_benchmarking/benchmark_bfs.py
+```
 
-### The page loads but nothing happens when I search for routes
+The first compares our Dijkstra with a version using Python's `heapq`, Bellman-Ford and BFS. The second compares the BFS queue with a plain Python list. Run `pip install matplotlib` first if you want the second one to redraw its [charts](scripts/BFS_benchmarking/benchmark_results).
 
-**Cause:** The Flask server might not be running, or the browser is pointing to the wrong URL.
+## Troubleshooting
 
-**Fix:**
-1. Confirm the server is running — your terminal should show `* Running on http://127.0.0.1:5000`.
-2. Open `http://127.0.0.1:5000` (not a file path like `file:///C:/...`).
-3. Open the browser's Developer Tools (F12) → Console tab to check for JavaScript errors.
+| Problem | Fix |
+|---|---|
+| `python` is not recognized | On Windows, reinstall Python and tick **Add Python to PATH**. On macOS or Linux, use `python3`. |
+| PowerShell says running scripts is disabled | Run `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`, then activate again. |
+| `No module named 'flask'` | Activate the virtual environment, then run `pip install -r requirements.txt` again. |
+| Port 5000 is already in use | Change the port in `RunApp.py`, for example `app.run(port=5001)`. |
 
----
+## Team
 
-### `RecursionError: maximum recursion depth exceeded`
-
-**Cause:** The Quick Sort algorithm may hit Python's default recursion limit on very large datasets.
-
-**Fix:** The app already sets `sys.setrecursionlimit(10000)` in `app/__init__.py`. If you still hit this error, you can increase the value, but be cautious — very large values can cause a stack overflow crash.
-
-
-
-### Port 5000 is already in use
-
-**Cause:** Another application (or a previous instance of this app) is already using port 5000. On macOS, AirPlay Receiver sometimes occupies port 5000.
-
-**Fix:**
-- **Option A:** Stop the other process using port 5000.
-  - Windows: `netstat -ano | findstr :5000` to find the PID, then `taskkill /PID <pid> /F`.
-  - macOS/Linux: `lsof -i :5000` then `kill <pid>`.
-- **Option B:** Change the port in `RunApp.py`:
-  ```python
-  app.run(port=5001)  # use a different port
-  ```
+Built as a team project. See the [contributors](https://github.com/colossalcap/dsa-airline-project/graphs/contributors).
