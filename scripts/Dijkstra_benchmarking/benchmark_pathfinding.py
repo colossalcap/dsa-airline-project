@@ -5,7 +5,7 @@ Compares the project's custom MinHeap Dijkstra against heapq Dijkstra,
 Bellman-Ford, and BFS on the real flight graph.
 
 Run from the project root:
-    python -m scripts.benchmark_pathfinding
+    python scripts/Dijkstra_benchmarking/benchmark_pathfinding.py
 """
 
 import sys
@@ -17,7 +17,7 @@ from collections import deque
 # ---------------------------------------------------------------------------
 # Setup: ensure the project root is on sys.path so imports work
 # ---------------------------------------------------------------------------
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
