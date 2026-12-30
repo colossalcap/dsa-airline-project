@@ -1,10 +1,19 @@
 """
 Dijkstra's Algorithm service.
 Provides optimal route finding functionality using a custom MinHeap implementation.
-Supports finding paths based on different criteria (time, distance, price).
+Supports finding paths based on different criteria (time, distance, price, connections).
 """
+import logging
 import time
+
 from app.services.data_store import flight_graph
+
+logger = logging.getLogger(__name__)
+
+# Position of each criterion in a flight_graph edge: (neighbor, duration, distance, price).
+# None means that every flight costs 1, which minimizes the number of flights.
+WEIGHT_INDEX = {'time': 1, 'distance': 2, 'price': 3, 'connections': None}
+
 
 class MinHeap:
     """A minimal binary heap implementation for priority queue operations."""
@@ -23,7 +32,7 @@ class MinHeap:
             raise IndexError("pop from an empty heap")
         if len(self.heap) == 1:
             return self.heap.pop()
-        
+
         root = self.heap[0]
         self.heap[0] = self.heap.pop()
         self._bubble_down(0)
@@ -75,147 +84,137 @@ def _reconstruct_path(predecessors, end):
 
 
 def find_optimal_route(start_iata, end_iata, criteria='time'):
-    """Dijkstra's algorithm to find the optimal route between two airports."""
-    print(f"  [DIJKSTRA] Running Dijkstra's algorithm: {start_iata} -> {end_iata} (criteria: {criteria})")
-    t_start = time.time()
-    
+    """
+    Dijkstra's algorithm to find the optimal route between two airports.
+
+    Returns (path, total_time, total_distance, total_price), where path is None if the
+    destination cannot be reached.
+    """
+    t_start = time.perf_counter()
+    weight_idx = WEIGHT_INDEX[criteria]
+
     heap = MinHeap()
-    push_count = 0  # Tie-breaker to prevent string/float comparisons in the heap
+    push_count = 0  # Tie-breaker, so that equal costs never compare the fields after it
 
     # Tuple format: (cost, push_count, current, tot_time, tot_dist, tot_price)
     heap.push((0, push_count, start_iata, 0, 0, 0))
-    push_count += 1
-    
+
     best_costs = {start_iata: 0}
     predecessors = {start_iata: None}
-    nodes_explored = 0
-
-    # OPTIMIZATION 1: Map the criteria to the correct edge index BEFORE the loop.
-    # flight_graph edges look like: (neighbor, dur, dist, price)
-    # Indices:                       0         1    2     3
-    if criteria == 'time':
-        weight_idx = 1
-    elif criteria == 'distance':
-        weight_idx = 2
-    elif criteria == 'price':
-        weight_idx = 3
-    elif criteria == 'connections':
-        weight_idx = None
-    else:
-        weight_idx = 1  # Default fallback
 
     while heap:
-        # Ignore the push_count (_) when popping
         cost, _, current, tot_time, tot_dist, tot_price = heap.pop()
 
-        if cost > best_costs.get(current, float('inf')):
+        # A cheaper way to this airport was found after this entry was pushed
+        if cost > best_costs[current]:
             continue
-            
-        nodes_explored += 1
 
         if current == end_iata:
-            elapsed = (time.time() - t_start) * 1000
-            print(f"  [DIJKSTRA] Route FOUND! Explored {nodes_explored} nodes in {elapsed:.2f}ms")
-            
-            # Reconstruct the optimal path by tracking predecessors backwards
             path = _reconstruct_path(predecessors, end_iata)
-            
-            # OPTIMIZATION 2: Apply float rounding only once at the very end
+            logger.info("Dijkstra: %s -> %s by %s in %.2f ms", start_iata, end_iata, criteria,
+                        (time.perf_counter() - t_start) * 1000)
+            # Totals are rounded once, at the end, so rounding errors do not add up
             return path, tot_time, round(tot_dist, 2), round(tot_price, 2)
 
-        if current in flight_graph:
-            # Iterate through edges directly to use the index dynamically
-            for edge in flight_graph[current]:
-                neighbor, dur, dist, price = edge
-                
-                # Fast inline evaluation instead of a chained if/elif block
-                # Weight becomes 1 if criteria is 'connections', else take the specified edge attribute
-                weight = 1 if weight_idx is None else edge[weight_idx]
+        for edge in flight_graph.get(current, ()):
+            neighbor, dur, dist, price = edge
+            new_cost = cost + (1 if weight_idx is None else edge[weight_idx])
 
-                new_cost = cost + weight
-                
-                # If we found a strictly cheaper way to reach the neighbor, update it
-                if new_cost < best_costs.get(neighbor, float('inf')):
-                    best_costs[neighbor] = new_cost
-                    predecessors[neighbor] = current
-                    
-                    heap.push((
-                        new_cost,
-                        push_count, # Unique integer solves the heap tie-breaker overhead
-                        neighbor,
-                        tot_time + dur,
-                        tot_dist + dist,   # Raw float, no rounding
-                        tot_price + price  # Raw float, no rounding
-                    ))
-                    push_count += 1
+            if new_cost < best_costs.get(neighbor, float('inf')):
+                best_costs[neighbor] = new_cost
+                predecessors[neighbor] = current
+                push_count += 1
+                heap.push((new_cost, push_count, neighbor,
+                           tot_time + dur, tot_dist + dist, tot_price + price))
 
-    elapsed = (time.time() - t_start) * 1000
-    print(f"  [DIJKSTRA] No route found after exploring {nodes_explored} nodes in {elapsed:.2f}ms")
+    logger.info("Dijkstra: no route %s -> %s", start_iata, end_iata)
     return None, 0, 0, 0
 
 
-def dijkstra_for_yens(start_iata, end_iata, ignored_nodes, ignored_edges, criteria='price'):
-    """Modified Dijkstra for Yen's Algorithm that ignores specific nodes and edges."""
-    heap = MinHeap()
-    push_count = 0
-    
-    heap.push((0, push_count, start_iata, 0, 0, 0))
-    push_count += 1
-    
-    best_costs = {start_iata: 0}
-    predecessors = {start_iata: None}
+def cheapest_prices_to(end_iata):
+    """
+    Runs Dijkstra's algorithm backwards from the destination. Returns the cheapest price from
+    each airport to it, leaving out airports that cannot reach it.
+    """
+    arrivals = {}  # Reversed graph: {iata: [(airport with a flight to it, price), ...]}
+    for iata, edges in flight_graph.items():
+        for neighbor, _, _, price in edges:
+            arrivals.setdefault(neighbor, []).append((iata, price))
 
-    # Setup the weight index map outside the loop
-    if criteria == 'time':
-        weight_idx = 1
-    elif criteria == 'distance':
-        weight_idx = 2
-    elif criteria == 'price':
-        weight_idx = 3
-    elif criteria == 'connections':
-        weight_idx = None
-    else:
-        weight_idx = 3 # Default fallback to price for Yen's
+    prices = {end_iata: 0}
+    heap = MinHeap()
+    heap.push((0, end_iata))
+    while heap:
+        cost, current = heap.pop()
+        if cost > prices[current]:
+            continue
+        for previous, price in arrivals.get(current, ()):
+            new_cost = cost + price
+            if new_cost < prices.get(previous, float('inf')):
+                prices[previous] = new_cost
+                heap.push((new_cost, previous))
+    return prices
+
+
+def dijkstra_for_yens(start_iata, end_iata, ignored_nodes, ignored_edges, max_flights, price_left):
+    """
+    Dijkstra's algorithm for the spur searches in Yen's algorithm. Finds the cheapest route
+    of at most `max_flights` flights that avoids the given airports and (from, to) edges.
+
+    `price_left` is the result of cheapest_prices_to(end_iata). Adding it to the price so far
+    makes the search head for the destination (as in A*) and expand far fewer airports. The
+    result is still the cheapest, because the rest of a trip never costs less than that.
+
+    With a limit on flights, the cheapest way to reach an airport may use too many of them
+    to finish the trip. So an airport can be expanded again, as long as the new way there
+    uses fewer flights than every cheaper way already expanded.
+    """
+    heap = MinHeap()
+    push_count = 0  # Tie-breaker, as in find_optimal_route
+
+    # The path is a chain of (airport, previous link), because an airport can be reached in
+    # several ways and one predecessor per airport is not enough.
+    # Tuple format: (estimated full price, push_count, cost, flights, link, tot_time, tot_dist)
+    heap.push((0, push_count, 0, 0, (start_iata, None), 0, 0))
+
+    fewest_flights = {}  # Fewest flights among the ways each airport was expanded
+    cheapest = {}        # Cheapest cost pushed for each (airport, flights)
 
     while heap:
-        cost, _, current, tot_time, tot_dist, tot_price = heap.pop()
+        _, _, cost, flights, link, tot_time, tot_dist = heap.pop()
+        current = link[0]
 
-        if cost > best_costs.get(current, float('inf')):
+        if flights >= fewest_flights.get(current, float('inf')):
             continue
+        fewest_flights[current] = flights
 
         if current == end_iata:
-            # Reconstruct the path once the destination is extracted from the heap
-            path = _reconstruct_path(predecessors, end_iata)
-            # Delayed rounding
-            return path, tot_time, round(tot_dist, 2), round(tot_price, 2)
+            path = []
+            while link is not None:
+                path.append(link[0])
+                link = link[1]
+            return path[::-1], tot_time, round(tot_dist, 2), round(cost, 2)
 
-        if current in flight_graph:
-            for edge in flight_graph[current]:
-                neighbor, dur, dist, price = edge
-                
-                # Exclude specific nodes that overlap with the root path we are branching from
-                if neighbor in ignored_nodes:
-                    continue
-                    
-                # Exclude the specific edge that we are branching from
-                if (current, neighbor) in ignored_edges:
-                    continue
+        if flights == max_flights:
+            continue
 
-                weight = 1 if weight_idx is None else edge[weight_idx]
+        next_flights = flights + 1
+        for neighbor, dur, dist, price in flight_graph.get(current, ()):
+            if neighbor in ignored_nodes or (current, neighbor) in ignored_edges:
+                continue
+            if neighbor not in price_left:
+                continue
+            # The last flight allowed has to arrive at the destination
+            if next_flights == max_flights and neighbor != end_iata:
+                continue
+            if next_flights >= fewest_flights.get(neighbor, float('inf')):
+                continue
 
-                new_cost = cost + weight
-                if new_cost < best_costs.get(neighbor, float('inf')):
-                    best_costs[neighbor] = new_cost
-                    predecessors[neighbor] = current
-                    
-                    heap.push((
-                        new_cost, 
-                        push_count,
-                        neighbor,
-                        tot_time + dur, 
-                        tot_dist + dist, 
-                        tot_price + price
-                    ))
-                    push_count += 1
-                    
+            new_cost = cost + price
+            if new_cost < cheapest.get((neighbor, next_flights), float('inf')):
+                cheapest[(neighbor, next_flights)] = new_cost
+                push_count += 1
+                heap.push((new_cost + price_left[neighbor], push_count, new_cost, next_flights,
+                           (neighbor, link), tot_time + dur, tot_dist + dist))
+
     return None, 0, 0, 0

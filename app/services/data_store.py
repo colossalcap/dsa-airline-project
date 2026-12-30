@@ -1,34 +1,37 @@
 """
-Data Store service.
-Responsible for loading, cleaning, and storing the global flight graph, airport details,
-and coordinate data from the JSON data source.
+Data store service.
+Loads the airport dataset from JSON and keeps the flight graph, the airport display
+names and the coordinates in memory for the search algorithms.
 """
-import os
 import json
+import logging
 import math
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+DATA_PATH = Path(__file__).resolve().parents[2] / "data" / "airline_routes.json"
 
 # Global structures to hold network data in-memory
-flight_graph = {}   # Holds adjacency list: {iata: [(neighbor_iata, duration, distance, price), ...]}
-airport_names = {}  # Holds friendly display names: {iata: "City (IATA) - Airport Name"}
-coords_dict = {}    # Holds spatial coords: {iata: (lat, lon)}
+flight_graph = {}   # Adjacency list: {iata: [(neighbor_iata, duration, distance, price), ...]}
+airport_names = {}  # Display names: {iata: "City (IATA) - Airport Name, Country"}
+coords_dict = {}    # Coordinates: {iata: (lat, lon)}
 
-# Common hubs used to normalize airport city names
-hub_patch = {
-    "LHR": "London", "LGW": "London", "STN": "London", "LTN": "London", "LCY": "London",
-    "JFK": "New York", "LGA": "New York", "EWR": "New York",
-    "HND": "Tokyo", "NRT": "Tokyo",
-    "CDG": "Paris", "ORY": "Paris",
-    "DXB": "Dubai", "SIN": "Singapore", "LAX": "Los Angeles",
-    "SFO": "San Francisco", "ORD": "Chicago", "ATL": "Atlanta"
-}
+# The dataset has no fares, so prices are estimated from distance and flight time
+BASE_FARE = 50
+PRICE_PER_KM = 0.12
+PRICE_PER_MINUTE = 0.05
+
+# What can be left of an airport's name once its city is removed, and is not worth showing alone
+GENERIC_NAMES = {"airport", "intl", "international", "international airport", "regional"}
 
 
 def haversine_distance(lat1, lon1, lat2, lon2):
     """
-    Calculates the great-circle distance between two points on the Earth's surface
-    specified in decimal degrees using the Haversine formula.
+    Calculates the great-circle distance in kilometers between two points on the
+    Earth's surface, given in decimal degrees, using the Haversine formula.
     """
-    R = 6371.0 # Earth's radius in kilometers
+    R = 6371.0  # Earth's radius in kilometers
     lat1, lon1, lat2, lon2 = map(math.radians, [lat1, lon1, lat2, lon2])
     dlon = lon2 - lon1
     dlat = lat2 - lat1
@@ -38,89 +41,56 @@ def haversine_distance(lat1, lon1, lat2, lon2):
     return round(R * c, 2)
 
 
-def load_flight_data():
+def estimate_price(distance, duration):
+    """Estimates a fare from the distance (km) and the flight time (minutes)."""
+    return round(BASE_FARE + distance * PRICE_PER_KM + duration * PRICE_PER_MINUTE, 2)
+
+
+def format_airport_name(iata, airport):
+    """Builds the display name, e.g. 'Oaxaca (OAX) - Xoxocotlan International, Mexico'."""
+    name = airport["name"].strip()
+    city = airport["city_name"].strip()
+    country = airport["country"].strip()
+
+    # "Singapore Changi" in Singapore becomes "Changi", but "Anaa Airport" in Anaa is kept
+    if name.lower().startswith(city.lower()):
+        shortened = name[len(city):].strip(" -,")
+        if shortened and shortened.lower() not in GENERIC_NAMES:
+            name = shortened
+
+    suffix = f", {country}" if country.lower() != city.lower() else ""
+    return f"{city} ({iata}) - {name}{suffix}"
+
+
+def load_flight_data(path=DATA_PATH):
     """
-    Loads flight and airport data from the local JSON file.
-    It cleans up and normalizes airport names, applies hub city patches,
-    calculates edge weights (distance, price), and populates the global dictionaries.
+    Reads the dataset and fills the global dictionaries. Raises an error if the file is
+    missing or invalid, because the app cannot answer any search without it.
     """
-    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-    data_path = os.path.join(base_dir, "data", "airline_routes.json")
-    if not os.path.exists(data_path):
-        print(f"JSON file not found: {data_path}")
-        return
+    with open(path, encoding="utf-8") as f:
+        airports = json.load(f)
 
-    try:
-        with open(data_path, "r", encoding="utf-8") as f:
-            flight_data = json.load(f)
+    # An airport without coordinates cannot be placed on the map or given a distance
+    airports = {
+        iata: airport for iata, airport in airports.items()
+        if airport["latitude"] and airport["longitude"]
+    }
 
-        adjacency_list = {}
+    for table in (flight_graph, airport_names, coords_dict):
+        table.clear()
 
-        for iata_code, airport in flight_data.items():
-            iata = iata_code.strip()
-            if not iata:
-                continue
+    for iata, airport in airports.items():
+        airport_names[iata] = format_airport_name(iata, airport)
+        coords_dict[iata] = (float(airport["latitude"]), float(airport["longitude"]))
 
-            name = airport.get("name", "").strip()
-            city = airport.get("city", "").strip()
-            country = airport.get("country", "").strip()
+    for iata, airport in airports.items():
+        edges = []
+        for route in airport["routes"]:
+            neighbor, duration = route["iata"], route["min"]
+            if neighbor in coords_dict:
+                distance = haversine_distance(*coords_dict[iata], *coords_dict[neighbor])
+                edges.append((neighbor, duration, distance, estimate_price(distance, duration)))
+        if edges:
+            flight_graph[iata] = edges
 
-            if not city:
-                city = name.split(" Airport")[0].split(" International")[0].strip()
-
-            if iata in hub_patch:
-                city = hub_patch[iata]
-
-            display_country = f", {country}" if country and country.lower() != city.lower() else ""
-
-            display_name = name
-            if city and display_name.lower().startswith(city.lower()):
-                temp_name = display_name[len(city):].strip(' -,')
-                invalid_leftovers = ["airport", "intl", "international", "international airport", "regional"]
-                if temp_name and temp_name.lower() not in invalid_leftovers:
-                    display_name = temp_name
-
-            if not display_name:
-                display_name = "Airport"
-
-            airport_names[iata] = f"{city} ({iata}) - {display_name}{display_country}"
-
-            try:
-                lat = float(airport.get("latitude", 0.0))
-                lng = float(airport.get("longitude", 0.0))
-            except (TypeError, ValueError):
-                lat, lng = 0.0, 0.0
-            coords_dict[iata] = (lat, lng)
-
-        for iata_code, airport in flight_data.items():
-            iata = iata_code.strip()
-            if not iata:
-                continue
-
-            lat, lng = coords_dict[iata]
-            routes = airport.get("routes", [])
-            route_details = []
-
-            for route_obj in routes:
-                route_iata = route_obj.get("iata", "").strip()
-                duration = route_obj.get("min", 10)
-                if not route_iata or route_iata not in coords_dict:
-                    continue
-
-                target_lat, target_lng = coords_dict[route_iata]
-
-                distance = haversine_distance(lat, lng, target_lat, target_lng)
-                price = round(50 + (distance * 0.12) + (duration * 0.05), 2)
-
-                route_details.append((route_iata, duration, distance, price))
-
-            if route_details:
-                adjacency_list[iata] = route_details
-
-        flight_graph.clear()
-        flight_graph.update(adjacency_list)
-        print(f"Loaded {len(flight_graph)} airports with cleaned formatting.")
-    except FileNotFoundError as e:
-        print(f"File not found: {str(e)}")
-    except Exception as e:
-        print(f"Load JSON failed: {str(e)}")
+    logger.info("Loaded %d airports, %d with departing flights", len(airport_names), len(flight_graph))

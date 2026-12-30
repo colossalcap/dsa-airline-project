@@ -1,116 +1,88 @@
 """
 Yen's Algorithm service (K-Shortest Paths).
-Provides alternative route finding by discovering the top K shortest paths
-between a start and end airport, excluding specific nodes/edges gracefully.
+Finds the K cheapest routes between two airports. Each new route branches off an earlier
+one at a "spur" airport and avoids the flights that the earlier routes took from there.
 """
+import logging
 import time
+
 from app.services.data_store import flight_graph
-from app.services.dijkstra import dijkstra_for_yens, MinHeap
+from app.services.dijkstra import MinHeap, cheapest_prices_to, dijkstra_for_yens
+
+logger = logging.getLogger(__name__)
+
 
 def find_alternative_routes_yens(start, end, max_connections=3, K=10):
-    """Yen's Algorithm (K-Shortest Paths)."""
-    print(f"  [YEN] Starting Yen's Algorithm: {start} -> {end} (Top {K} routes, max {max_connections} connections)")
-    t_start = time.time()
+    """
+    Returns up to K routes with at most `max_connections` stops, cheapest first.
+    The list is empty if there is no such route.
+    """
+    t_start = time.perf_counter()
+    max_flights = max_connections + 1
+    price_left = cheapest_prices_to(end)
 
-    # A will store the accepted k shortest paths
-    A = []
-    
-    # OPTIMIZATION 1: Use the custom MinHeap instead of a List
-    B_heap = MinHeap()
-    push_count_b = 0  # Tie-breaker to prevent dictionary comparisons in the heap
-    
-    # B_paths keeps track of paths already in B to prevent adding duplicates
-    B_paths = set()
-
-    # Determine the shortest path from the start to the end using Dijkstra's algorithm
-    path, tot_time, tot_dist, tot_price = dijkstra_for_yens(start, end, set(), set(), criteria='price')
+    path, tot_time, tot_dist, tot_price = dijkstra_for_yens(
+        start, end, set(), set(), max_flights, price_left
+    )
     if not path:
         return []
 
-    # Keep the seed path regardless of max_connections!
-    A.append({
-        "path": path,
-        "total_time": tot_time,
-        "total_distance": round(tot_dist, 2),
-        "total_price": round(tot_price, 2)
-    })
+    accepted = [_route(path, tot_time, tot_dist, tot_price)]
+    candidates = MinHeap()
+    candidate_paths = set()  # Paths in the heap, so the same one is not added twice
+    push_count = 0           # Tie-breaker, so that equal prices never compare the routes
 
-    for k in range(1, K):
-        if k - 1 >= len(A):
-            break
+    while len(accepted) < K:
+        previous = accepted[-1]["path"]
+        root_time, root_dist, root_price = 0, 0.0, 0.0  # Totals from the start to the spur
 
-        # OPTIMIZATION 2: Initialize a running tally for the root path costs
-        root_time, root_dist, root_price = 0, 0.0, 0.0
+        for i in range(len(previous) - 1):
+            spur_node = previous[i]
+            root_path = previous[:i + 1]
 
-        for i in range(len(A[k - 1]["path"]) - 1):
-            # The node where the new path will branch off
-            spur_node = A[k - 1]["path"][i]
-            # The sequence of nodes from the start point to the spur node
-            root_path = A[k - 1]["path"][:i + 1]
-
-            ignored_edges = set()
-            for p_dict in A:
-                p = p_dict["path"]
-                
-                # OPTIMIZATION 3: Fast guard check (p[i] == spur_node) avoids expensive slicing
-                if len(p) > i and p[i] == spur_node and p[:i + 1] == root_path:
-                    ignored_edges.add((p[i], p[i + 1]))
-
+            # Avoid the flights that earlier routes took after the same beginning,
+            # and the airports already visited on the way to the spur
+            ignored_edges = {
+                (spur_node, route["path"][i + 1])
+                for route in accepted if route["path"][:i + 1] == root_path
+            }
             ignored_nodes = set(root_path[:-1])
 
             spur_path, s_time, s_dist, s_price = dijkstra_for_yens(
-                spur_node, end, ignored_nodes, ignored_edges, criteria='price'
+                spur_node, end, ignored_nodes, ignored_edges, max_flights - i, price_left
             )
 
             if spur_path:
                 total_path = root_path[:-1] + spur_path
+                if tuple(total_path) not in candidate_paths:
+                    route = _route(total_path, root_time + s_time, root_dist + s_dist, root_price + s_price)
+                    push_count += 1
+                    candidates.push((route["total_price"], push_count, route))
+                    candidate_paths.add(tuple(total_path))
 
-                # We can safely ignore spur paths that exceed connections right here
-                if len(total_path) - 2 <= max_connections:
-                    t_time = root_time + s_time
-                    t_dist = root_dist + s_dist
-                    t_price = root_price + s_price
+            # Move the spur one flight along the previous route
+            _, dur, dist, price = next(edge for edge in flight_graph[spur_node] if edge[0] == previous[i + 1])
+            root_time += dur
+            root_dist += dist
+            root_price += price
 
-                    path_tuple = tuple(total_path)
-                    if path_tuple not in B_paths:
-                        # Push into MinHeap: (cost, tie_breaker, path_dictionary)
-                        B_heap.push((
-                            t_price, 
-                            push_count_b, 
-                            {
-                                "path": total_path,
-                                "total_time": t_time,
-                                "total_distance": round(t_dist, 2),
-                                "total_price": round(t_price, 2)
-                            }
-                        ))
-                        push_count_b += 1
-                        B_paths.add(path_tuple)
-
-            # UPDATE RUNNING TALLY: Add the edge we just branched from for the next 'i' iteration
-            u = A[k - 1]["path"][i]
-            v = A[k - 1]["path"][i + 1]
-            if u in flight_graph:
-                for neighbor, dur, dist, price in flight_graph[u]:
-                    if neighbor == v:
-                        root_time += dur
-                        root_dist += dist
-                        root_price += price
-                        break
-
-        if not B_heap:
+        if not candidates:
             break
 
-        # Extract the absolute best candidate from the heap in O(log N) time
-        _, _, best_new_path = B_heap.pop()
-        B_paths.remove(tuple(best_new_path["path"]))
-        
-        A.append(best_new_path)
+        _, _, cheapest = candidates.pop()
+        candidate_paths.remove(tuple(cheapest["path"]))
+        accepted.append(cheapest)
 
-    elapsed = (time.time() - t_start) * 1000
-    print(f"  [YEN] Found {len(A)} alternative routes in {elapsed:.2f}ms")
+    logger.info("Yen: %d routes %s -> %s with at most %d stops in %.2f ms", len(accepted), start, end,
+                max_connections, (time.perf_counter() - t_start) * 1000)
+    return accepted
 
-    # Final filter: Strip out any seed paths (or others) that violate the max_connections rule
-    valid_routes = [r for r in A if (len(r["path"]) - 2) <= max_connections]
-    
-    return valid_routes
+
+def _route(path, total_time, total_distance, total_price):
+    """Packs a route in the format the API returns."""
+    return {
+        "path": path,
+        "total_time": total_time,
+        "total_distance": round(total_distance, 2),
+        "total_price": round(total_price, 2)
+    }
